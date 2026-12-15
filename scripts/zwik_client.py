@@ -1248,7 +1248,7 @@ class ZwikEnvironment(object):
                 and pkg_name in allowed_pkg_names
             ):
                 continue
-            yaml_file = os.path.basename(self.yaml_path or 'environment yaml')
+            yaml_file = os.path.basename(self.yaml_path or "environment yaml")
             error_msg = (
                 f"\nERROR: The package '{pkg_name}' is marked as UNSAFE.\n"
                 f"To continue using this package, "
@@ -2372,7 +2372,6 @@ def main(argv=None):
 
     parser.prog = zwik_settings.bootstrap_script_name
     parser.usage = parser.prog
-
 
     attach_log_file(log_buffer, zwik_settings)
 
