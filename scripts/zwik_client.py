@@ -176,14 +176,13 @@ class ZwikSettings:
     def __getattr__(self, item):
         if item in self._overrides:
             return self._overrides[item]
-        if item in self._dynamic_defaults:
-            return self._dynamic_defaults[item]()
-        return self._defaults[item]
+        default_value = self._defaults[item]
+        if callable(default_value):
+            default_value = default_value()
+        return default_value
 
     def __setattr__(self, key, value):
-        if not key.startswith("_") and (
-            key in self._defaults or key in self._dynamic_defaults
-        ):
+        if not key.startswith("_") and key in self._defaults:
             if self._initialized:
                 log.debug("Setting '%s' is overrriden to: %s", key, value)
             else:
@@ -1251,13 +1250,13 @@ class ZwikEnvironment(object):
                 and pkg_name in allowed_pkg_names
             ):
                 continue
-
+            yaml_file = os.path.basename(self.yaml_path or 'environment yaml')
             error_msg = (
                 f"\nERROR: The package '{pkg_name}' is marked as UNSAFE.\n"
                 f"To continue using this package, "
                 f"you must explicitly allow it by adding "
                 f"the 'allow_unsafe' section to your "
-                f"{os.path.basename(self.yaml_path or 'environment yaml')} file.\n\n"
+                f"{yaml_file} file.\n\n"
                 f"Example:\n\n"
                 f"dependencies:\n"
                 f"- {pkg_name}\n\n"
@@ -1845,7 +1844,7 @@ def check_installation(zwik_settings: ZwikSettings, fix: bool = False):
             'REMARK: the client script "%s" is outdated,'
             " get the latest version from %s"
             " for the best user experience",
-            zwik_settings.bootstrap_script or zwik_settings.bootstrap_script_name,
+            zwik_settings.bootstrap_script_name,
             zwik_settings.website_url,
         )
 
@@ -2102,12 +2101,13 @@ def configure_logging(log_level):
 def attach_log_file(log_buffer, zwik_settings=None):
     """Write the buffered log records to the log file defined by the settings
     (if any) and continue logging to that file."""
-    if log_buffer not in logging.root.handlers:
-        return
-
     try:
         log_dir = zwik_settings.log_dir if zwik_settings else None
-        if log_dir:
+        file_handler_attached = any(
+            isinstance(handler, RotatingFileHandler)
+            for handler in logging.root.handlers
+        )
+        if log_dir and not file_handler_attached:
             if not os.path.isdir(log_dir):
                 os.makedirs(log_dir)
             log_file_handler = RotatingFileHandler(
@@ -2124,11 +2124,13 @@ def attach_log_file(log_buffer, zwik_settings=None):
             log_file_handler.setFormatter(custom_formatter)
             log_file_handler.setLevel(logging.DEBUG)
             logging.root.addHandler(log_file_handler)
-            log_buffer.setTarget(log_file_handler)
-            log_buffer.flush()
+            if log_buffer in logging.root.handlers:
+                log_buffer.setTarget(log_file_handler)
+                log_buffer.flush()
     finally:
-        logging.root.removeHandler(log_buffer)
-        log_buffer.close()
+        if log_buffer in logging.root.handlers:
+            logging.root.removeHandler(log_buffer)
+            log_buffer.close()
 
 
 def write_env_file(orig_env_file):
@@ -2329,6 +2331,12 @@ def main(argv=None):
 
     args = parser.parse_args(argv)
 
+    if args.help:
+        # noinspection PyProtectedMember
+        parser._action_groups.remove(advanced)
+        parser.print_help()
+        parser.exit()
+
     if args.write_env_file:
         write_env_file(args.write_env_file)
 
@@ -2360,18 +2368,13 @@ def main(argv=None):
 
         zwik_settings = ZwikSettings(args=args)
         hook_found = zwik_settings.run_hook() is not False
-    except BaseException:
+    finally:
         # Keep the log records of the failure in the log file (if possible)
         attach_log_file(log_buffer, zwik_settings)
-        raise
 
     parser.prog = zwik_settings.bootstrap_script_name
     parser.usage = parser.prog
-    if args.help:
-        # noinspection PyProtectedMember
-        parser._action_groups.remove(advanced)
-        parser.print_help()
-        parser.exit()
+
 
     attach_log_file(log_buffer, zwik_settings)
 
