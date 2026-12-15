@@ -101,14 +101,12 @@ class ZwikSettings:
         self._initialized = False
         self._args = args
         self._overrides = {}
-        # Defaults that depend on other settings, evaluated when accessed so
-        #  they reflect changes made by the settings hook
-        self._dynamic_defaults = {
-            "environment_path": self._default_environment_path,
-            "log_dir": self._default_log_dir,
-        }
         # noinspection PyDictCreation
         self._defaults = {}
+        # Callable defaults depend on other settings; they are evaluated when
+        #  accessed so they reflect changes made by the settings hook
+        self._defaults["environment_path"] = self._default_environment_path
+        self._defaults["log_dir"] = self._default_log_dir
         self._defaults["website_url"] = os.environ.get(
             "ZWIK_URL",
             "https://zwikdev.github.io",
